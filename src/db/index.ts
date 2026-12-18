@@ -8,17 +8,26 @@ if (!databaseUrl) {
 }
 
 const globalForDb = globalThis as typeof globalThis & {
-  __arenaNextJsPostgresqlPool?: Pool;
+  __eaPgPool?: Pool;
 };
 
-export const pool =
-  globalForDb.__arenaNextJsPostgresqlPool ??
-  new Pool({
-    connectionString: databaseUrl,
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__arenaNextJsPostgresqlPool = pool;
+function getPool() {
+  if (!globalForDb.__eaPgPool) {
+    globalForDb.__eaPgPool = new Pool({
+      connectionString: databaseUrl,
+      ssl: { rejectUnauthorized: false },
+      max: 5,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 15000,
+    });
+  }
+  return globalForDb.__eaPgPool;
 }
 
-export const db = drizzle(pool);
+export const pool = new Proxy({} as Pool, {
+  get(_t, prop, receiver) {
+    return Reflect.get(getPool(), prop, receiver);
+  },
+});
+
+export const db = drizzle(pool as Pool);
